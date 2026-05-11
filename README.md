@@ -1,128 +1,62 @@
-# Turbine Week 2 — Assignment 2
+# solana-minting
 
-Solana devnet üzerinde SPL token mint etme ve MPL Core ile NFT oluşturma.
+Week 2 assignment — minting an SPL token and an NFT using MPL Core on Solana devnet.
 
-## Proje Yapısı
+## Structure
 
-```
-.
-├── mintSPL.ts     # @solana/spl-token kullanarak SPL token mint eder
-├── mintNFT.ts     # @metaplex-foundation/mpl-core ile NFT mint eder (Attributes plugin)
-├── index.ts       # Giriş noktası — spl / nft argümanlarına göre yönlendirir
-├── .env           # PRIVATE_KEY ortam değişkeni (wallet.json da desteklenir)
-├── package.json
-└── tsconfig.json
-```
+| File | Description |
+|---|---|
+| `mintSPL.ts` | Mints a custom SPL token using `@solana/spl-token` |
+| `mintNFT.ts` | Mints an NFT using `@metaplex-foundation/mpl-core` with the Attributes plugin |
+| `index.ts` | Entry point — routes to `spl`, `nft`, or both |
 
----
-
-## Kurulum
+## Setup
 
 ```bash
 npm install
 ```
 
-**Cüzdan ayarı** — aşağıdakilerden birini yap:
+Set up your wallet by adding your private key to `.env`:
 
-| Yöntem | Nasıl |
-|---|---|
-| `.env` dosyası | `PRIVATE_KEY=[1,2,3,...]` satırını ekle |
-| `wallet.json` | `solana-keygen new --outfile ./wallet.json` ile oluştur |
-| CLI varsayılanı | Script otomatik olarak `~/.config/solana/` içindeki keypair'e bakar |
+```
+PRIVATE_KEY=[1,2,3,...]
+```
 
-Devnet SOL için: **https://faucet.solana.com**
-
----
-
-## Çalıştırma
+Or generate a new one:
 
 ```bash
-# Sadece SPL Token mint et
-npm run spl
-
-# Sadece NFT mint et
-npm run nft
-
-# Her ikisini sırayla çalıştır
-npm start
+solana-keygen new --outfile wallet.json
 ```
 
----
+Get devnet SOL from https://faucet.solana.com.
 
-## Task 1 — SPL Token Mint
+## Usage
 
-**Kullanılan kütüphane:** `@solana/spl-token`
-
-**Mint edildi:**
-- Mint Adresi: [`DT7xTDaC5U1RL8i4f2C9xYYkdThjcGXVasg99dtVuqpW`](https://explorer.solana.com/address/DT7xTDaC5U1RL8i4f2C9xYYkdThjcGXVasg99dtVuqpW?cluster=devnet)
-- Token Account: `GHFeW7TzZpXUvzFiAA5jvASByMHzbN9vnvpYAYi9fCmX`
-- Supply: **1000 token** (6 decimal)
-
-**Tasarım kararları:**
-
-- `freezeAuthority = null` → Kimse tokenları donduramamalı; merkezi kontrol mekanizması yok.
-- `decimals = 6` → USDC ile aynı hassasiyet; küçük miktarlar anlamlı şekilde ifade edilebilir.
-- `mintAuthority = payer` → Sadece cüzdan sahibi yeni token basabilir.
-
-**Akış:**
-
-```
-1. Keypair yükle (.env veya wallet.json)
-2. Bakiyeyi kontrol et
-3. createMint() → Mint account aç
-4. getOrCreateAssociatedTokenAccount() → ATA oluştur/al
-5. mintTo() → 1_000_000_000 ham birim (= 1000 token) mint et
-6. getAccount() → Bakiyeyi doğrula
+```bash
+npm run spl    # mint SPL token
+npm run nft    # mint NFT
+npm start      # run both
 ```
 
----
+## Task 1 — SPL Token
 
-## Task 2 — NFT Mint with MPL Core
+Mints 1000 tokens (6 decimals) on devnet.
 
-**Kullanılan kütüphane:** `@metaplex-foundation/mpl-core`
+- `freeze authority` is set to `null` — no one can freeze token accounts
+- `mint authority` is the payer — only the wallet owner can mint more
+- Uses an Associated Token Account (ATA) to hold the minted supply
 
-**Mint edildi:**
-- Asset Adresi: [`C1TakxgX7ui69cGpzKx1rMjU2eKFygSEb3MGb9oEF1tC`](https://explorer.solana.com/address/C1TakxgX7ui69cGpzKx1rMjU2eKFygSEb3MGb9oEF1tC?cluster=devnet)
-- Owner: `9ddEUKvHDdfpM5ijAa7KJ1xzGPX5PPMmsdenSDfVrxSN`
+## Task 2 — NFT with MPL Core
 
-**MPL Core neden eskisinden farklı?**
+Mints an NFT using the MPL Core standard with the **Attributes** plugin.
 
-Token Metadata standardının aksine MPL Core, tüm veriyi (metadata, edition, plugin'ler) **tek bir account**'ta saklar. Bu hem daha ucuz hem de daha hızlıdır; ayrı `Metadata` veya `Edition` account'ı açılmaz.
+MPL Core stores all data (metadata + plugins) in a single account, unlike the old Token Metadata standard which required separate Metadata and Edition accounts.
 
-**Kullanılan Plugin: `Attributes`**
-
-Attributes plugin'i, NFT'ye **on-chain key-value çifti** eklemenizi sağlar. Veriler zincirde doğrudan saklandığı için harici bir metadata URI'ye bağımlı kalmadan okunabilir — oyun item'larının seviye, güç gibi değişen özelliklerini takip etmek için birebir.
-
-| Key | Value |
-|-----|-------|
-| `type` | `Warrior` |
-| `level` | `1` |
-| `power` | `42` |
-| `realm` | `Devnet` |
-
-**Akış:**
+The **Attributes** plugin stores on-chain key-value pairs directly in the asset account — no external URI dependency for reading trait data.
 
 ```
-1. UMI oluştur, mplCore() plugin'ini yükle
-2. Keypair'i web3.js → UMI formatına çevir
-3. Bakiyeyi kontrol et
-4. generateSigner() → Asset keypair oluştur
-5. pluginAuthorityPair() → Attributes plugin'i tanımla
-6. createV1() → NFT'yi on-chain yaz
-7. sendAndConfirm() → İşlemi devnet'e gönder
-```
-
----
-
-## Bağımlılıklar
-
-```json
-{
-  "@solana/web3.js": "^1.98.4",
-  "@solana/spl-token": "^0.4.14",
-  "@metaplex-foundation/mpl-core": "^1.10.0",
-  "@metaplex-foundation/umi": "^1.5.1",
-  "@metaplex-foundation/umi-bundle-defaults": "^1.5.1",
-  "dotenv": "^17.4.2"
-}
+type  → Warrior
+level → 1
+power → 42
+realm → Devnet
 ```
